@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桥规智能体 - 高保真交互原型</title>
+<style>
+/* ============================================================
+   桥规智能体 · 高保真交互原型
+   产品逻辑闭环：添加规范入库 → 智能体检索 → 回答标注引用 → 点击溯源
+   ============================================================ */
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --primary:#3370FF;          /* 主色：品牌蓝 */
+  --text-1:#1F2329;           /* 主文字 */
+  --text-2:#646A73;           /* 次要文字 */
+  --text-3:#8F959E;           /* 辅助文字 */
+  --bg-gray:#F5F6F7;          /* 浅灰背景 */
+  --bubble:#F2F3F5;           /* 消息气泡 */
+  --border:#E5E6EB;
+  --blue-light:#EAF1FF;       /* 浅蓝卡片底 */
+}
+body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg-gray); color:var(--text-1); height:100vh; overflow:hidden; }
+.app { display:flex; flex-direction:column; height:100vh; max-width:1440px; margin:0 auto; background:#fff; box-shadow:0 0 24px rgba(0,0,0,.06); }
+
+/* ---------- 顶部标题栏 ---------- */
+.topbar { height:64px; display:flex; align-items:center; padding:0 20px; border-bottom:1px solid var(--border); background:#fff; flex-shrink:0; }
+.topbar .back { font-size:20px; color:var(--text-2); cursor:pointer; width:32px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:8px; }
+.topbar .back:hover { background:var(--bg-gray); }
+.avatar { width:40px; height:40px; border-radius:50%; background:linear-gradient(135deg,#3370FF,#6C4CF1); display:flex; align-items:center; justify-content:center; margin:0 10px; }
+.avatar svg { width:24px; height:24px; }
+.title-block .title { font-size:16px; font-weight:600; display:flex; align-items:center; gap:6px; }
+.title-block .title .badge { font-size:10px; background:var(--blue-light); color:var(--primary); padding:2px 6px; border-radius:4px; font-weight:400; }
+.title-block .subtitle { font-size:12px; color:var(--text-3); display:flex; align-items:center; gap:4px; }
+.title-block .subtitle .spark { color:var(--primary); }
+.title-block .publish { font-size:11px; color:var(--text-3); }
+.topbar-actions { margin-left:auto; display:flex; align-items:center; gap:10px; }
+.btn-star { border:1px solid var(--border); background:#fff; border-radius:8px; padding:5px 12px; font-size:13px; color:var(--text-1); cursor:pointer; display:flex; align-items:center; gap:4px; }
+.btn-star:hover { background:var(--bg-gray); }
+.btn-share { background:var(--primary); color:#fff; border:none; border-radius:8px; padding:6px 16px; font-size:13px; cursor:pointer; }
+.btn-share:hover { background:#285EDD; }
+.icon-btn { width:32px; height:32px; border:none; background:transparent; border-radius:8px; cursor:pointer; color:var(--text-2); font-size:16px; }
+.icon-btn:hover { background:var(--bg-gray); }
+
+/* ---------- 主体区域 ---------- */
+.main { flex:1; display:flex; overflow:hidden; }
+
+/* ---------- 左侧对话区 ---------- */
+.chat-area { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+.messages { flex:1; overflow-y:auto; padding:24px 32px; }
+.msg-row { display:flex; gap:12px; margin-bottom:24px; animation:fadeIn .3s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+.msg-avatar { width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg,#3370FF,#6C4CF1); flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.msg-avatar svg{width:20px;height:20px}
+.msg-avatar.user { background:linear-gradient(135deg,#FF8800,#FF6B00); color:#fff; font-size:14px; }
+.msg-body { max-width:72%; }
+.msg-name { font-size:12px; color:var(--text-3); margin-bottom:6px; }
+.bubble { background:var(--bubble); border-radius:12px; padding:16px 18px; position:relative; }
+.bubble.user-bubble { background:var(--primary); color:#fff; border-radius:12px 12px 2px 12px; }
+.bubble .more-btn { position:absolute; top:10px; right:10px; width:24px; height:24px; background:#fff; border-radius:6px; border:none; color:var(--text-2); cursor:pointer; font-size:14px; opacity:0; transition:.2s; }
+.bubble:hover .more-btn { opacity:1; }
+.bubble p { font-size:14px; line-height:1.75; margin-bottom:8px; }
+.bubble ol { padding-left:20px; }
+.bubble ol li { font-size:14px; line-height:1.75; margin-bottom:6px; }
+.bubble ul { padding-left:18px; margin:4px 0 8px; }
+.bubble ul li { font-size:13px; line-height:1.7; color:#3D4147; }
+.bubble .sub-note { font-size:12px; color:var(--text-3); }
+/* 引用角标 —— 知识库溯源核心交互 */
+.cite { display:inline-flex; align-items:center; font-size:11px; color:var(--primary); background:var(--blue-light); border-radius:4px; padding:1px 5px; margin:0 2px; cursor:pointer; vertical-align:super; font-weight:600; }
+.cite:hover { background:#D6E4FF; }
+.msg-actions { display:flex; align-items:center; gap:16px; margin-top:8px; color:var(--text-3); font-size:12px; }
+.msg-actions .act { display:flex; align-items:center; gap:4px; cursor:pointer; }
+.msg-actions .act:hover { color:var(--primary); }
+.msg-actions .regen { margin-left:auto; }
+/* 正在思考动画 */
+.thinking { display:flex; gap:5px; padding:6px 2px; }
+.thinking i { width:7px; height:7px; border-radius:50%; background:var(--text-3); animation:blink 1.2s infinite; }
+.thinking i:nth-child(2){animation-delay:.2s} .thinking i:nth-child(3){animation-delay:.4s}
+@keyframes blink { 0%,80%,100%{opacity:.25} 40%{opacity:1} }
+
+/* ---------- 底部输入区 ---------- */
+.input-area { padding:16px 32px 20px; border-top:1px solid var(--border); display:flex; align-items:center; gap:12px; background:#fff; }
+.voice-btn { width:38px; height:38px; border-radius:50%; border:1.5px solid var(--border); background:#fff; cursor:pointer; color:var(--text-2); flex-shrink:0; }
+.voice-btn:hover { border-color:var(--primary); color:var(--primary); }
+.input-box { flex:1; border:1.5px solid var(--border); border-radius:14px; display:flex; align-items:center; padding:0 14px; height:48px; transition:.2s; }
+.input-box:focus-within { border-color:var(--primary); box-shadow:0 0 0 3px rgba(51,112,255,.12); }
+.input-box input { flex:1; border:none; outline:none; font-size:14px; color:var(--text-1); background:transparent; }
+.input-box input::placeholder { color:var(--text-3); }
+.input-icons { display:flex; gap:14px; color:var(--text-3); }
+.input-icons span { cursor:pointer; font-size:16px; }
+.input-icons span:hover { color:var(--primary); }
+.send-btn { background:var(--primary); color:#fff; border:none; border-radius:10px; padding:0 22px; height:44px; font-size:14px; cursor:pointer; }
+.send-btn:disabled { background:#BBBFC4; cursor:not-allowed; }
+
+/* ---------- 右侧信息面板 ---------- */
+.side-panel { width:340px; border-left:1px solid var(--border); overflow-y:auto; flex-shrink:0; background:#fff; }
+.stats-row { display:flex; gap:20px; padding:16px 20px; border-bottom:1px solid var(--border); }
+.stat { text-align:center; }
+.stat .num { font-size:16px; font-weight:600; color:var(--text-1); }
+.stat .num.active { color:var(--primary); }
+.stat .label { font-size:11px; color:var(--text-3); }
+.intro { padding:14px 20px; font-size:13px; color:var(--text-1); line-height:1.6; border-bottom:1px solid var(--border); }
+.section { padding:16px 20px; border-bottom:1px solid var(--border); }
+.section-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.section-head .name { font-size:14px; font-weight:600; }
+.section-head .detail { font-size:12px; color:var(--text-3); cursor:pointer; }
+.section-head .detail:hover { color:var(--primary); }
+.config-icons { display:flex; gap:12px; }
+.config-icons .ci { width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.ci-1 { background:linear-gradient(135deg,#3370FF,#6C4CF1); color:#fff; font-weight:700; font-size:18px; }
+.ci-2 { background:linear-gradient(135deg,#FF8800,#FF6B00); color:#fff; font-size:18px; }
+
+/* —— 知识库区块（新增功能） —— */
+.kb-list { display:flex; flex-direction:column; gap:8px; }
+.kb-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; cursor:pointer; transition:.15s; }
+.kb-item:hover { border-color:var(--primary); background:var(--blue-light); }
+.kb-item .kb-icon { font-size:16px; flex-shrink:0; }
+.kb-item .kb-info { flex:1; min-width:0; }
+.kb-item .kb-name { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kb-item .kb-meta { font-size:11px; color:var(--text-3); display:flex; gap:6px; }
+.kb-item .tag { background:var(--bg-gray); border-radius:3px; padding:0 4px; }
+.kb-item .tag.self { background:#FFF3E0; color:#E67E00; }
+.kb-add { width:100%; margin-top:10px; border:1.5px dashed var(--primary); background:transparent; color:var(--primary); border-radius:10px; padding:9px; font-size:13px; cursor:pointer; }
+.kb-add:hover { background:var(--blue-light); }
+.kb-count-tip { font-size:11px; color:var(--text-3); margin-top:8px; line-height:1.5; }
+
+/* 推荐对话 */
+.rec-card { border:1.5px solid #9DB8FF; background:var(--blue-light); border-radius:10px; padding:12px 14px; font-size:13px; cursor:pointer; margin-bottom:8px; }
+.rec-card:hover { background:#DDE9FF; }
+.rec-share { text-align:center; background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px; font-size:13px; color:var(--primary); cursor:pointer; }
+.rec-share:hover { background:var(--blue-light); }
+
+/* ---------- 弹窗：添加规范内容 ---------- */
+.mask { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:100; }
+.mask.show { display:flex; }
+.modal { width:560px; background:#fff; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.2); animation:popIn .25s ease; overflow:hidden; }
+@keyframes popIn { from{opacity:0;transform:scale(.92) translateY(10px)} to{opacity:1;transform:none} }
+.modal-head { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+.modal-head .t { font-size:16px; font-weight:600; }
+.modal-head .close { cursor:pointer; color:var(--text-3); font-size:18px; }
+.modal-body { padding:20px 24px; max-height:60vh; overflow-y:auto; }
+.form-row { margin-bottom:16px; }
+.form-row label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+.form-row label .req { color:#F54A45; margin-left:2px; }
+.form-row input[type=text], .form-row textarea, .form-row select { width:100%; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:13px; outline:none; font-family:inherit; }
+.form-row input:focus, .form-row textarea:focus, .form-row select:focus { border-color:var(--primary); }
+.form-row textarea { height:110px; resize:vertical; line-height:1.6; }
+.form-grid { display:flex; gap:12px; }
+.form-grid .form-row { flex:1; }
+.form-tip { font-size:11.5px; color:var(--text-3); margin-top:4px; line-height:1.5; }
+.switch-row { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--bg-gray); border-radius:8px; }
+.switch-row .st { font-size:13px; font-weight:600; }
+.switch-row .sd { font-size:11px; color:var(--text-3); }
+.toggle { position:relative; width:40px; height:22px; background:#BBBFC4; border-radius:11px; cursor:pointer; transition:.2s; flex-shrink:0; }
+.toggle.on { background:var(--primary); }
+.toggle::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; background:#fff; border-radius:50%; transition:.2s; }
+.toggle.on::after { left:20px; }
+.modal-foot { padding:14px 24px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:10px; }
+.btn-plain { border:1px solid var(--border); background:#fff; border-radius:8px; padding:8px 20px; font-size:13px; cursor:pointer; }
+.btn-primary { background:var(--primary); color:#fff; border:none; border-radius:8px; padding:8px 20px; font-size:13px; cursor:pointer; }
+.btn-primary:hover { background:#285EDD; }
+
+/* ---------- 抽屉：知识库管理 ---------- */
+.drawer-mask { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:90; }
+.drawer-mask.show { display:block; }
+.drawer { position:fixed; top:0; right:-480px; width:460px; height:100vh; background:#fff; z-index:95; box-shadow:-8px 0 30px rgba(0,0,0,.12); transition:right .3s ease; display:flex; flex-direction:column; }
+.drawer.show { right:0; }
+.drawer-head { padding:20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+.drawer-head .t { font-size:17px; font-weight:600; }
+.drawer-search { padding:14px 20px 4px; }
+.drawer-search input { width:100%; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:13px; outline:none; }
+.drawer-list { flex:1; overflow-y:auto; padding:12px 20px; }
+.doc-item { border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:10px; }
+.doc-item .doc-head { display:flex; align-items:flex-start; justify-content:space-between; }
+.doc-item .doc-name { font-size:14px; font-weight:600; line-height:1.4; }
+.doc-item .doc-meta { font-size:11.5px; color:var(--text-3); margin-top:6px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.doc-item .doc-meta .chip { background:var(--bg-gray); padding:1px 8px; border-radius:10px; }
+.doc-item .doc-meta .chip.self { background:#FFF3E0; color:#E67E00; }
+.doc-item .doc-foot { display:flex; align-items:center; justify-content:space-between; margin-top:10px; }
+.doc-item .doc-ops { display:flex; gap:14px; font-size:12px; color:var(--text-3); }
+.doc-item .doc-ops span { cursor:pointer; }
+.doc-item .doc-ops span:hover { color:var(--primary); }
+.doc-item .doc-ops .danger:hover { color:#F54A45; }
+.doc-item .status { font-size:11px; color:#2EA121; background:#E8F7E8; padding:2px 8px; border-radius:10px; }
+.doc-item.disabled .doc-name { color:var(--text-3); }
+.doc-item.disabled .status { color:var(--text-3); background:var(--bg-gray); }
+.drawer-foot { padding:16px 20px; border-top:1px solid var(--border); }
+
+/* ---------- 引用溯源浮层 ---------- */
+.cite-pop { position:fixed; z-index:120; width:400px; background:#fff; border-radius:12px; border:1px solid var(--border); box-shadow:0 12px 40px rgba(0,0,0,.15); display:none; animation:popIn .2s ease; }
+.cite-pop.show { display:block; }
+.cite-pop .cp-head { padding:12px 16px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:var(--blue-light); border-radius:12px 12px 0 0; }
+.cite-pop .cp-head .src { font-size:13px; font-weight:600; color:var(--primary); }
+.cite-pop .cp-head .x { cursor:pointer; color:var(--text-3); }
+.cite-pop .cp-body { padding:14px 16px; font-size:12.5px; line-height:1.7; color:#3D4147; max-height:220px; overflow-y:auto; }
+.cite-pop .cp-foot { padding:10px 16px; border-top:1px solid var(--border); font-size:11px; color:var(--text-3); display:flex; justify-content:space-between; }
+.cite-pop .cp-foot .go { color:var(--primary); cursor:pointer; }
+
+/* ---------- Toast ---------- */
+.toast { position:fixed; top:24px; left:50%; transform:translateX(-50%) translateY(-80px); background:#1F2329; color:#fff; font-size:13px; padding:11px 22px; border-radius:8px; z-index:200; transition:transform .3s ease; display:flex; align-items:center; gap:8px; box-shadow:0 8px 24px rgba(0,0,0,.25); }
+.toast.show { transform:translateX(-50%) translateY(0); }
+.empty-hint { text-align:center; color:var(--text-3); font-size:13px; padding:60px 0; }
+::-webkit-scrollbar { width:6px; } ::-webkit-scrollbar-thumb { background:#D5D7DB; border-radius:3px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= 顶部标题栏 ================= -->
+  <header class="topbar">
+    <div class="back" title="返回">‹</div>
+    <div class="avatar">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M2 17h20M4 17V9l4-4 4 4 4-4 4 4v8" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 17v-4h6v4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="title-block">
+      <div class="title">桥规智能体 <span class="badge">知识库已连接</span></div>
+      <div class="subtitle"><span class="spark">✦</span> 桥规视觉助手 · 发布于 2026-11-20 16:44</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn-star">⭐ 1</button>
+      <button class="btn-share">分享</button>
+      <button class="icon-btn" title="设置" onclick="toast('⚙️ 设置面板（原型演示占位）')">⚙️</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- ================= 左侧对话区 ================= -->
+    <div class="chat-area">
+      <div class="messages" id="messages">
+
+        <!-- 初始 AI 消息（还原截图示例） -->
+        <div class="msg-row">
+          <div class="msg-avatar">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M2 17h20M4 17V9l4-4 4 4 4-4 4 4v8" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 17v-4h6v4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="msg-body">
+            <div class="msg-name">桥规智能体</div>
+            <div class="bubble">
+              <button class="more-btn" title="更多" onclick="toast('⋯ 更多操作（原型演示占位）')">⋯</button>
+              <p><b>核心结论：</b>针对同时属于Ⅱ类冻融环境、Ⅲ类近海洋氯化物环境（海水浪溅）复合工况的混凝土，计算需遵循《公路钢筋混凝土及预应力混凝土桥涵设计规范》(JTG 3362-2018) 中两类环境的相关控制要求<span class="cite" data-cite="0">[1]</span>，具体注意事项如下：</p>
+              <ol>
+                <li><b>最低混凝土强度等级控制要求</b>（JTG 3362-2018 表 3.1.2 条）<span class="cite" data-cite="1">[2]</span>
+                  <ul><li>Ⅱ类冻融环境：不低于 C35</li><li>Ⅲ类近海洋氯化物环境：不低于 C40，复合工况从严取 C40</li></ul>
+                </li>
+                <li><b>最大水胶比限值要求</b>（JTG 3362-2018 表 3.1.3 条）<span class="cite" data-cite="2">[3]</span>
+                  <ul><li>Ⅱ类环境 ≤ 0.45；Ⅲ类环境 ≤ 0.40，复合工况从严取 0.40</li></ul>
+                </li>
+                <li><b>最小胶凝材料用量要求</b>（JTG 3362-2018 表 3.1.4 条）<span class="cite" data-cite="2">[4]</span>
+                  <ul><li>复合工况下不宜低于 320 kg/m³（钢筋混凝土结构）</li></ul>
+                </li>
+              </ol>
+              <p class="sub-note">以上依据已连接的个人知识库《自整理·冻融与氯盐复合工况控制要点》复核，点击角标可查看条文原文。</p>
+            </div>
+            <div class="msg-actions">
+              <span class="act" onclick="toast('已复制到剪贴板')">📋 复制</span>
+              <span class="act" onclick="toast('已生成分享卡片')">🔗 分享</span>
+              <span class="act">👍 66</span>
+              <span class="act" onclick="toast('⋯ 更多操作（原型演示占位）')">⋯</span>
+              <span class="act regen" title="重新生成" onclick="toast('正在重新生成回答…')">🔄</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 底部输入区 ================= -->
+      <div class="input-area">
+        <button class="voice-btn" title="语音输入" onclick="toast('🎤 语音输入（原型演示占位）')">🎙️</button>
+        <div class="input-box">
+          <input id="inputEl" type="text" placeholder="继续对话..." onkeydown="if(event.key==='Enter')sendMsg()">
+          <div class="input-icons">
+            <span title="添加附件" onclick="toast('➕ 附件上传（原型演示占位）')">＋</span>
+            <span title="语音" onclick="toast('🎤 语音（原型演示占位）')">🎤</span>
+          </div>
+        </div>
+        <button class="send-btn" id="sendBtn" onclick="sendMsg()">发送</button>
+      </div>
+    </div>
+
+    <!-- ================= 右侧信息面板 ================= -->
+    <aside class="side-panel">
+      <div class="stats-row">
+        <div class="stat"><div class="num">0</div><div class="label">👍</div></div>
+        <div class="stat"><div class="num">0</div><div class="label">👎</div></div>
+        <div class="stat"><div class="num active" id="citeCount">0</div><div class="label">引用</div></div>
+        <div class="stat"><div class="num" id="convCount">1</div><div class="label">对话</div></div>
+      </div>
+
+      <div class="intro">本智能体知识渊博，谈话严谨。回答基于已连接的行业规范与个人知识库，并标注引用来源，支持点击溯源。</div>
+
+      <!-- 配置项 -->
+      <div class="section">
+        <div class="section-head"><span class="name">配置项</span><span class="detail" onclick="toast('配置详情（原型演示占位）')">详细</span></div>
+        <div class="config-icons">
+          <div class="ci ci-1" title="接入渠道配置">飞</div>
+          <div class="ci ci-2" title="模型参数配置">⚙</div>
+        </div>
+      </div>
+
+      <!-- ★ 知识库（新增功能：添加自己整理的规范内容） -->
+      <div class="section">
+        <div class="section-head"><span class="name">知识库</span><span class="detail" onclick="openDrawer()">详细</span></div>
+        <div class="kb-list" id="kbList"><!-- JS 渲染 --></div>
+        <button class="kb-add" onclick="openAddModal()">＋ 添加自己整理的规范内容</button>
+        <div class="kb-count-tip" id="kbTip">已连接 3 份文档 · 回答将优先检索已启用的知识，并标注引用来源</div>
+      </div>
+
+      <!-- 推荐对话 -->
+      <div class="section">
+        <div class="section-head"><span class="name">推荐对话</span><span class="detail">(1/4)</span></div>
+        <div class="rec-card" onclick="newChat()">新对话</div>
+        <div class="rec-share" onclick="toast('分享你推荐的对话（原型演示占位）')">＋ 分享你推荐的对话</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- ================= 弹窗：添加规范内容到知识库 ================= -->
+<div class="mask" id="addModalMask">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="t">添加规范内容到知识库</span>
+      <span class="close" onclick="closeAddModal()">✕</span>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label>内容标题<span class="req">*</span></label>
+        <input type="text" id="fTitle" placeholder="例如：自整理·墩身防裂构造措施要点">
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>规范编号</label>
+          <input type="text" id="fCode" placeholder="例如：NOTE-002 / JTG 3362-2018">
+        </div>
+        <div class="form-row">
+          <label>来源类型<span class="req">*</span></label>
+          <select id="fSource">
+            <option>自整理笔记</option>
+            <option>行业标准</option>
+            <option>国家标准</option>
+            <option>企业内部规范</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label>规范正文（粘贴整理后的内容）<span class="req">*</span></label>
+        <textarea id="fContent" placeholder="粘贴你整理的规范条文、控制要点、经验总结…&#10;入库后，智能体回答时将优先检索该内容并标注引用来源。"></textarea>
+        <div class="form-tip">支持粘贴纯文本；正式版支持上传 PDF / Word 并自动解析切分为条文片段。</div>
+      </div>
+      <div class="switch-row">
+        <div>
+          <div class="st">立即启用检索</div>
+          <div class="sd">关闭后内容仅存档，不参与智能体检索</div>
+        </div>
+        <div class="toggle on" id="fToggle" onclick="this.classList.toggle('on')"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-plain" onclick="closeAddModal()">取消</button>
+      <button class="btn-primary" onclick="saveKnowledge()">保存并入库</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 抽屉：知识库管理 ================= -->
+<div class="drawer-mask" id="drawerMask" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <span class="t">知识库管理</span>
+    <span class="close" style="cursor:pointer;color:var(--text-3)" onclick="closeDrawer()">✕</span>
+  </div>
+  <div class="drawer-search"><input type="text" id="kbSearch" placeholder="搜索知识库名称 / 编号…" oninput="renderDrawer()"></div>
+  <div class="drawer-list" id="drawerList"><!-- JS 渲染 --></div>
+  <div class="drawer-foot">
+    <button class="btn-primary" style="width:100%" onclick="closeDrawer();openAddModal()">＋ 添加自己整理的规范内容</button>
+  </div>
+</div>
+
+<!-- 引用溯源浮层 -->
+<div class="cite-pop" id="citePop">
+  <div class="cp-head"><span class="src" id="cpSrc">来源</span><span class="x" onclick="closeCite()">✕</span></div>
+  <div class="cp-body" id="cpBody"></div>
+  <div class="cp-foot"><span id="cpFoot"></span><span class="go" onclick="toast('正在打开知识库原文…')">查看原文 ›</span></div>
+</div>
+
+<div class="toast" id="toastEl"><span id="toastText"></span></div>
+
+<script>
+/* ============================================================
+   数据层：知识库（含 2 份内置行业规范 + 1 份自整理内容）
+   ============================================================ */
+let kb = [
+  { id:0, name:"《公路钢筋混凝土及预应力混凝土桥涵设计规范》", code:"JTG 3362-2018", source:"行业标准", entries:186, enabled:true, builtIn:true,
+    clip:"表 3.1.2-1 环境类别及作用等级：Ⅱ类冻融环境（D 级，中度）；Ⅲ类近海洋氯化物环境（海水浪溅区，F 级，严重）。复合环境类别应分别满足各类别环境下的耐久性要求，从严执行。" },
+  { id:1, name:"《公路桥涵施工技术规范》", code:"JTG/T 3650-2020", source:"行业标准", entries:152, enabled:true, builtIn:true,
+    clip:"第 7 章 混凝土工程：冬期施工时混凝土入模温度不宜低于 5℃；氯化物环境下应控制拌合物中氯离子含量，钢筋混凝土不宜大于胶凝材料总量的 0.10%。" },
+  { id:2, name:"自整理·冻融与氯盐复合工况控制要点", code:"NOTE-001", source:"自整理笔记", entries:8, enabled:true, builtIn:false,
+    clip:"① 复合工况下强度等级、水胶比、胶凝材料用量三项指标均按更严环境取值；② 浪溅区宜掺入引气剂，含气量 4.5%~5.5%；③ 保护层厚度按Ⅲ类环境执行且宜加大 5mm。" },
+];
+let kbNextId = 3;
+let newAddedName = null;   // 最近一次用户入库的内容（用于下一次回答引用，形成业务闭环）
+
+/* ---------- 渲染右侧知识库区块 ---------- */
+function renderKB() {
+  const list = document.getElementById('kbList');
+  list.innerHTML = kb.map(k => `
+    <div class="kb-item" onclick="openDrawer()">
+      <span class="kb-icon">${k.builtIn ? '📕' : '📝'}</span>
+      <div class="kb-info">
+        <div class="kb-name" title="${k.name}">${k.name}</div>
+        <div class="kb-meta"><span>${k.code}</span><span class="tag ${k.builtIn?'':'self'}">${k.source}</span>${k.enabled?'':'<span style="color:#E67E00">已停用</span>'}</div>
+      </div>
+    </div>`).join('');
+  document.getElementById('kbTip').textContent =
+    `已连接 ${kb.length} 份文档 · 回答将优先检索已启用的知识，并标注引用来源`;
+  document.getElementById('citeCount').textContent = kb.filter(k=>k.enabled).length * 2;
+}
+
+/* ---------- 弹窗：添加规范内容 ---------- */
+function openAddModal() { document.getElementById('addModalMask').classList.add('show'); }
+function closeAddModal() { document.getElementById('addModalMask').classList.remove('show'); }
+
+function saveKnowledge() {
+  const title = document.getElementById('fTitle').value.trim();
+  const code = document.getElementById('fCode').value.trim() || ('NOTE-' + String(kbNextId).padStart(3,'0'));
+  const source = document.getElementById('fSource').value;
+  const content = document.getElementById('fContent').value.trim();
+  const enabled = document.getElementById('fToggle').classList.contains('on');
+  if (!title) return toast('⚠️ 请填写内容标题');
+  if (!content) return toast('⚠️ 请粘贴规范正文内容');
+
+  kb.push({ id:kbNextId++, name:title, code, source, entries:Math.max(1, content.split(/[。；;\n]/).filter(s=>s.trim()).length), enabled, builtIn:false, clip:content.slice(0,160) });
+  newAddedName = title;
+
+  // 重置表单并关闭
+  ['fTitle','fCode','fContent'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('fToggle').classList.add('on');
+  closeAddModal();
+  renderKB(); renderDrawer();
+  toast('✅ 已入库，智能体检索范围已更新');
+}
+
+/* ---------- 抽屉：知识库管理 ---------- */
+function openDrawer(){ document.getElementById('drawer').classList.add('show'); document.getElementById('drawerMask').classList.add('show'); renderDrawer(); }
+function closeDrawer(){ document.getElementById('drawer').classList.remove('show'); document.getElementById('drawerMask').classList.remove('show'); }
+function renderDrawer() {
+  const kw = (document.getElementById('kbSearch').value||'').toLowerCase();
+  const list = document.getElementById('drawerList');
+  const items = kb.filter(k => (k.name+k.code).toLowerCase().includes(kw));
+  list.innerHTML = items.length ? items.map(k => `
+    <div class="doc-item ${k.enabled?'':'disabled'}">
+      <div class="doc-head">
+        <div class="doc-name">${k.name}</div>
+        <span class="status">${k.enabled ? '● 检索中' : '○ 已停用'}</span>
+      </div>
+      <div class="doc-meta">
+        <span class="chip">${k.code}</span>
+        <span class="chip ${k.builtIn?'':'self'}">${k.source}</span>
+        <span>切分条文 ${k.entries} 条</span>
+        ${k.builtIn ? '<span style="color:var(--primary)">内置规范</span>' : '<span style="color:#E67E00">自整理</span>'}
+      </div>
+      <div class="doc-foot">
+        <div class="doc-ops">
+          <span onclick="viewDoc(${k.id})">查看</span>
+          <span onclick="toggleKb(${k.id})">${k.enabled ? '停用检索' : '启用检索'}</span>
+          ${k.builtIn ? '' : `<span class="danger" onclick="delKb(${k.id})">删除</span>`}
+        </div>
+        <div class="toggle ${k.enabled?'on':''}" onclick="toggleKb(${k.id})" title="启用/停用检索"></div>
+      </div>
+    </div>`).join('') : '<div class="empty-hint">未找到匹配的知识库内容</div>';
+}
+function toggleKb(id){ const k=kb.find(x=>x.id===id); k.enabled=!k.enabled; renderKB(); renderDrawer(); toast(k.enabled?'✅ 已加入智能体检索范围':'⏸️ 已从检索范围移除'); }
+function delKb(id){ kb=kb.filter(x=>x.id!==id); renderKB(); renderDrawer(); toast('已删除该自整理内容'); }
+function viewDoc(id){ const k=kb.find(x=>x.id===id); closeDrawer(); showCite(k, event); }
+
+/* ---------- 引用溯源浮层 ---------- */
+function showCite(k, e) {
+  const pop = document.getElementById('citePop');
+  document.getElementById('cpSrc').textContent = `${k.builtIn?'📖':'📝'} ${k.name}（${k.code}）`;
+  document.getElementById('cpBody').textContent = k.clip + (k.clip.length>=160?'…':'');
+  document.getElementById('cpFoot').textContent = `来源：${k.source} · 检索匹配度 ${(86+Math.random()*12).toFixed(1)}%`;
+  pop.classList.add('show');
+  const x = Math.min((e.clientX||600), window.innerWidth-420), y = Math.min((e.clientY||300), window.innerHeight-280);
+  pop.style.left = Math.max(12,x-30) + 'px'; pop.style.top = Math.max(12,y-40) + 'px';
+}
+function closeCite(){ document.getElementById('citePop').classList.remove('show'); }
+document.addEventListener('click', e => {
+  if (!e.target.closest('.cite') && !e.target.closest('.cite-pop')) closeCite();
+});
+
+/* ---------- 对话逻辑（模拟） ---------- */
+const SVG_BRIDGE = '<svg viewBox="0 0 24 24" fill="none"><path d="M2 17h20M4 17V9l4-4 4 4 4-4 4 4v8" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 17v-4h6v4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let thinking = false;
+
+function sendMsg() {
+  const el = document.getElementById('inputEl');
+  const text = el.value.trim();
+  if (!text || thinking) return;
+  el.value = '';
+  // 用户消息上屏
+  document.getElementById('messages').insertAdjacentHTML('beforeend', `
+    <div class="msg-row">
+      <div class="msg-avatar user">我</div>
+      <div class="msg-body">
+        <div class="msg-name">我</div>
+        <div class="bubble user-bubble">${escapeHtml(text)}</div>
+      </div>
+    </div>`);
+  scrollBottom();
+  document.getElementById('convCount').textContent = Math.max(1, Math.ceil(document.querySelectorAll('.msg-row').length/2));
+
+  // 正在思考
+  thinking = true;
+  document.getElementById('messages').insertAdjacentHTML('beforeend', `
+    <div class="msg-row" id="thinkingRow">
+      <div class="msg-avatar">${SVG_BRIDGE}</div>
+      <div class="msg-body"><div class="msg-name">桥规智能体</div>
+      <div class="bubble"><div class="thinking"><i></i><i></i><i></i></div></div></div>
+    </div>`);
+  scrollBottom();
+  setTimeout(() => { document.getElementById('thinkingRow')?.remove(); aiReply(text); thinking=false; }, 900);
+}
+
+function aiReply(q) {
+  const has = kw => q.toLowerCase().includes(kw);
+  let body = '';
+  const selfKb = kb.find(k => !k.builtIn && k.enabled);
+
+  if (has('水胶比') || has('配合比') || has('强度等级')) {
+    body = `
+      <p><b>核心结论：</b>依据知识库检索结果，复合工况（Ⅱ类冻融 + Ⅲ类近海洋氯化物）下混凝土配合比三项控制指标如下<span class="cite" data-cite="0">[1]</span>：</p>
+      <ol>
+        <li>最低强度等级：<b>C40</b>（从严执行Ⅲ类环境要求）<span class="cite" data-cite="2">[2]</span></li>
+        <li>最大水胶比：<b>≤ 0.40</b>，冬期施工时不宜大于 0.38<span class="cite" data-cite="1">[3]</span></li>
+        <li>最小胶凝材料用量：<b>≥ 320 kg/m³</b>，浪溅区掺引气剂时含气量控制在 4.5%~5.5%<span class="cite" data-cite="2">[4]</span></li>
+      </ol>
+      <p class="sub-note">点击角标可查看知识库原文来源。</p>`;
+  } else if (has('裂缝') || has('防裂') || has('养护')) {
+    body = `
+      <p><b>核心结论：</b>关于墩身混凝土防裂，需从材料、施工、养护三个层面联合控制<span class="cite" data-cite="1">[1]</span>：</p>
+      <ol>
+        <li><b>材料层面：</b>控制水泥用量与入模温度（≤ 28℃），优先选用低热水泥<span class="cite" data-cite="0">[2]</span></li>
+        <li><b>施工层面：</b>分层浇筑厚度 ≤ 30cm，振捣避免过振离析</li>
+        <li><b>养护层面：</b>潮湿养护不少于 14d（掺矿物掺合料时延长至 21d），冬期采取保温措施<span class="cite" data-cite="1">[3]</span></li>
+      </ol>`;
+  } else if (has('知识库') || has('规范') && has('添加')) {
+    body = `<p>您可以在右侧「知识库」区块点击 <b>＋ 添加自己整理的规范内容</b>，粘贴正文后保存入库。入库内容将参与智能体检索，回答中会标注引用来源，支持点击溯源查看原文。</p>`;
+  } else {
+    body = `
+      <p><b>已为您检索知识库（${kb.filter(k=>k.enabled).length} 份文档）：</b>关于「${escapeHtml(q.slice(0,30))}」，建议参考以下规范条文：</p>
+      <ol>
+        <li>耐久性基本要求：JTG 3362-2018 第 3.1 节<span class="cite" data-cite="0">[1]</span></li>
+        <li>施工质量控制：JTG/T 3650-2020 第 7 章混凝土工程<span class="cite" data-cite="1">[2]</span></li>
+      </ol>
+      <p class="sub-note">当前为原型演示，提问「水胶比」「防裂」等关键词可查看结构化回答与引用溯源效果。</p>`;
+  }
+
+  // 业务闭环亮点：新入库的自整理内容会在回答末尾追加引用
+  if (newAddedName && selfKb) {
+    body += `<p class="sub-note">✦ 已优先采用您入库的自整理内容《${newAddedName}》参与本次回答<span class="cite" data-cite="${selfKb.id}">[⭐]</span></p>`;
+    newAddedName = null;
+  }
+
+  document.getElementById('messages').insertAdjacentHTML('beforeend', `
+    <div class="msg-row">
+      <div class="msg-avatar">${SVG_BRIDGE}</div>
+      <div class="msg-body">
+        <div class="msg-name">桥规智能体</div>
+        <div class="bubble">${body}</div>
+        <div class="msg-actions">
+          <span class="act" onclick="toast('已复制到剪贴板')">📋 复制</span>
+          <span class="act" onclick="toast('已生成分享卡片')">🔗 分享</span>
+          <span class="act">👍</span>
+          <span class="act regen" title="重新生成" onclick="toast('正在重新生成回答…')">🔄</span>
+        </div>
+      </div>
+    </div>`);
+  scrollBottom();
+}
+
+/* 角标点击 → 溯源（事件委托） */
+document.addEventListener('click', e => {
+  const c = e.target.closest('.cite');
+  if (c) { const k = kb.find(x => x.id === Number(c.dataset.cite)); if (k) showCite(k, e); }
+});
+
+function newChat() {
+  document.getElementById('messages').innerHTML = `
+    <div class="empty-hint">已开启新对话<br>💬 试着问我：「复合工况下水胶比怎么控制？」「墩身防裂有哪些措施？」</div>`;
+  document.getElementById('convCount').textContent = Number(document.getElementById('convCount').textContent) + 1;
+  toast('已开启新对话');
+}
+function scrollBottom(){ const m=document.getElementById('messages'); m.scrollTop=m.scrollHeight; }
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toastEl');
+  document.getElementById('toastText').textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+renderKB();
+</script>
+</body>
+</html>
